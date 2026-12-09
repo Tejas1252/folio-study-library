@@ -1,0 +1,1 @@
+ALTER TABLE `books` ADD `removed` integer DEFAULT false NOT NULL;

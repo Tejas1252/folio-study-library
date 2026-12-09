@@ -1,0 +1,1 @@
+ALTER TABLE `books` ADD `readingCompleted` text DEFAULT '[]' NOT NULL;
