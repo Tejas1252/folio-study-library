@@ -1,0 +1,42 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { correctTopic, quickFacts, type Book } from "../lib/books";
+import { makePdf } from "../lib/pdf";
+import { summarizeUploadedPages, uploadTitle } from "../lib/upload-summary";
+
+test("corrects a common psychology typo while preserving user-entered casing", () => {
+  assert.equal(correctTopic("human psycology"), "human psychology");
+  assert.equal(correctTopic("Human Psycology"), "Human Psychology");
+  assert.equal(correctTopic("Other topics"), "Other topics");
+});
+
+test("summaries skip common front matter and reassemble wrapped sentences", () => {
+  const source = [
+    "Copyright\nAll rights reserved.\nNo part of this work may be reproduced.",
+    "Contents\nChapter 1 Remembering things .......... 4",
+    "Students retrieve information more easily when they practice recalling it,\nespecially when reviews are spread across several days.",
+  ];
+  const sections = summarizeUploadedPages(source, "single");
+  assert.equal(sections.length, 1);
+  assert.equal(sections[0].title, "Source page 3");
+  assert.deepEqual(sections[0].paragraphs, [
+    "Students retrieve information more easily when they practice recalling it, especially when reviews are spread across several days.",
+  ]);
+  assert.equal(uploadTitle("Memory_Notes{Author.pdf"), "Memory Notes");
+});
+
+test("quick read stays concise and PDF exports preserve section counts", () => {
+  const section = {
+    title: "Working memory", source: "Wikipedia", url: "https://en.wikipedia.org/wiki/Working_memory",
+    paragraphs: ["Working memory holds information briefly.", "It changes during childhood.", "The first experiment used separate tasks.", "The results depended on the task."],
+  };
+  assert.equal(quickFacts(section).length, 3);
+  const book: Book = {
+    id: "demo", topic: "Memory", created: 0, pages: [section, section],
+    read: false, summarized: false, completed: [], readingCompleted: [],
+  };
+  const document = new TextDecoder().decode(makePdf(book));
+  assert.match(document, /^%PDF-1\.4/);
+  assert.match(document, /\/Count 2\b/);
+  assert.match(document, /\/MediaBox \[0 0 612 1008\]/);
+});
