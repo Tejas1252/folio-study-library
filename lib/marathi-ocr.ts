@@ -11,7 +11,7 @@ export async function recoverMarathiPages(pdf: PDFDocumentProxy, pages: string[]
     .filter(({ text }) => marathiLetterCount(text) < 80 || hasBrokenPdfText(text));
   if (!candidates.length) return 0;
   progress(0, candidates.length);
-  const worker = await createWorker("mar", 1, { workerPath, workerBlobURL: false });
+  const worker = await createWorker(["mar", "eng"], 1, { workerPath, workerBlobURL: false });
   let recovered = 0;
   try {
     for (let i = 0; i < candidates.length; i++) {

@@ -1,6 +1,6 @@
 # Folio
 
-Folio is a standalone study-book website. It runs on Cloudflare Workers with a D1 database for accounts, books, and reading progress. You register with a Folio username and password. Research uses the public Wikipedia and Wikibooks APIs, and PDF rendering and section summaries run within Folio. The app needs no AI API keys.
+Folio is a standalone study-book website. It runs on Cloudflare Workers with a D1 database for accounts, books, and reading progress. You register with a Folio username and password. Research uses the public Wikipedia, Wikibooks, and Wikiversity APIs, and PDF rendering and section summaries run within Folio. The app needs no AI API keys.
 
 ## Local development
 
