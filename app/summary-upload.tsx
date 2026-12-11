@@ -5,7 +5,8 @@ import { FileUp } from "lucide-react";
 import type { Book } from "../lib/books";
 import { maxPdfBytes, maxPdfPages, uploadTitle, type SummaryFormat } from "../lib/upload-summary";
 
-export default function SummaryUpload({ onSaved, disabled }: { onSaved: (book: Book, skipped: number, damaged: number) => void; disabled: boolean }) {
+export default function SummaryUpload({ onSaved, disabled }: { onSaved: (book: Book, skipped: number, damaged: number, recovered: number, ocrUnavailable: boolean) => void; disabled: boolean }) {
+  const [language, setLanguage] = useState<"auto" | "mr">("auto");
   const [format, setFormat] = useState<SummaryFormat>("single");
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
@@ -40,10 +41,11 @@ export default function SummaryUpload({ onSaved, disabled }: { onSaved: (book: B
     setBusy(true);
     try {
       const { readUploadedPdf } = await import("../lib/read-upload");
-      const { sections, skipped, damaged } = await readUploadedPdf(
-        file, format, quality ? localModel : null,
+      const { sections, skipped, damaged, recovered, ocrUnavailable } = await readUploadedPdf(
+        file, format, quality ? localModel : null, language,
         (done, total) => setStatus(`Reading page ${done} of ${total}…`),
         (done, total) => setStatus(`Writing section ${done} of ${total} with local AI…`),
+        (done, total) => setStatus(done ? `Recovering Marathi text · ${done} of ${total} pages…` : "Preparing Marathi text recognition…"),
       );
       setStatus("Saving summary…");
       const response = await fetch("/api/summaries", {
@@ -54,7 +56,7 @@ export default function SummaryUpload({ onSaved, disabled }: { onSaved: (book: B
       const saved = await response.json<Book>();
       form.reset();
       setFormat("single");
-      onSaved(saved, skipped, damaged);
+      onSaved(saved, skipped, damaged, recovered, ocrUnavailable);
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : "Could not summarize this PDF.");
     } finally {
@@ -73,6 +75,12 @@ export default function SummaryUpload({ onSaved, disabled }: { onSaved: (book: B
         <label><input type="radio" name="format" value="single" checked={format === "single"} onChange={() => setFormat("single")} /> One combined PDF</label>
         <label><input type="radio" name="format" value="chunks" checked={format === "chunks"} onChange={() => setFormat("chunks")} /> Separate section PDFs</label>
       </fieldset>
+      <label className="summary-quality">Summary language
+        <select value={language} onChange={event => setLanguage(event.target.value === "mr" ? "mr" : "auto")}>
+          <option value="auto">Use the book’s language</option>
+          <option value="mr">मराठी (Marathi) · recover scanned text</option>
+        </select>
+      </label>
       {localModel && <label className="summary-quality">Summary quality
         <select value={quality ? "local" : "quick"} onChange={event => setQuality(event.target.value === "local")}>
           <option value="local">Best quality · local AI</option>

@@ -3,13 +3,13 @@
 import { hasBrokenPdfText } from "./books";
 import { getDocument, GlobalWorkerOptions } from "pdfjs-dist";
 import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
-import { maxPdfBytes, maxPdfPages, sourceSections, summarizeUploadedPages, type SummaryFormat } from "./upload-summary";
+import { maxPdfBytes, maxPdfPages, sourceSections, summarizeUploadedPages, usesMarathi, type SummaryFormat } from "./upload-summary";
 
 GlobalWorkerOptions.workerSrc = workerUrl;
 
 export async function readUploadedPdf(
-  file: File, format: SummaryFormat, model: string | null,
-  progress: (done: number, total: number) => void, writing: (done: number, total: number) => void,
+  file: File, format: SummaryFormat, model: string | null, language: "auto" | "mr",
+  progress: (done: number, total: number) => void, writing: (done: number, total: number) => void, scanning: (done: number, total: number) => void,
 ) {
   if (file.size > maxPdfBytes) throw new Error("Choose a PDF smaller than 25 MB.");
   const header = await file.slice(0, 1024).text();
@@ -32,12 +32,23 @@ export async function readUploadedPdf(
       pages.push(text);
       progress(number, pdf.numPages);
     }
-    if (!pages.some(Boolean)) throw new Error("No selectable text was found. Use a text-based PDF or run OCR on the scan first.");
-    const sections = model ? await rewritePages(pages, format, model, writing) : summarizeUploadedPages(pages, format);
+    const marathi = language === "mr" || usesMarathi(pages);
+    let recovered = 0;
+    let ocrUnavailable = false;
+    if (marathi) {
+      try {
+        const { recoverMarathiPages } = await import("./marathi-ocr");
+        recovered = await recoverMarathiPages(pdf, pages, scanning);
+      } catch {
+        ocrUnavailable = true;
+      }
+    }
+    if (!pages.some(Boolean)) throw new Error("No readable text was found. If this is a Marathi scan, choose Marathi or try a clearer copy.");
+    const sections = model ? await rewritePages(pages, format, model, writing, marathi) : summarizeUploadedPages(pages, format, marathi);
     const damaged = pages.filter(hasBrokenPdfText).length;
     if (!sections.length && damaged) throw new Error("The PDF contains unreadable characters. Try another copy or an OCR version with selectable Marathi text.");
     if (!sections.length) throw new Error("Folio could not find enough complete sentences to summarize. Try a text-based edition with a simpler layout.");
-    return { sections, damaged, skipped: pages.filter(page => !page).length };
+    return { sections, damaged, recovered, ocrUnavailable, skipped: pages.filter(page => !page).length };
   } catch (failure) {
     if (shutdown) throw new Error("Unlock the password-protected PDF before uploading it.");
     throw failure;
@@ -46,8 +57,8 @@ export async function readUploadedPdf(
   }
 }
 
-async function rewritePages(pages: string[], format: SummaryFormat, model: string, progress: (done: number, total: number) => void) {
-  const sources = sourceSections(pages);
+async function rewritePages(pages: string[], format: SummaryFormat, model: string, progress: (done: number, total: number) => void, marathi: boolean) {
+  const sources = sourceSections(pages, marathi);
   const sections = [];
   for (const { title, text } of sources) {
     progress(sections.length + 1, sources.length);

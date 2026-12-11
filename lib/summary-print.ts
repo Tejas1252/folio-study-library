@@ -1,5 +1,7 @@
 import { summarize, type Book } from "./books";
 
+import { displaySourceRange } from "./upload-summary";
+
 const escapeHtml = (text: string) => text.replace(/[&<>"']/g, character =>
   ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[character] ?? character);
 
@@ -11,7 +13,7 @@ export function needsUnicodeSummary(book: Pick<Book, "topic" | "pages">) {
 export function renderSummaryPrint(book: Pick<Book, "topic" | "pages">) {
   const title = escapeHtml(book.topic);
   const sections = book.pages.map(page => `<section dir="auto">
-    <p class="range">${escapeHtml(page.title)}</p>
+    <p class="range">${escapeHtml(displaySourceRange(page))}</p>
     ${page.summaryHeading ? `<h2>${escapeHtml(page.summaryHeading)}</h2>` : ""}
     <ul>${summarize(page).map(text => `<li>${escapeHtml(text)}</li>`).join("")}</ul>
   </section>`).join("");

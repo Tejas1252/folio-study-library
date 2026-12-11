@@ -2,7 +2,7 @@ import { getUser } from "../../auth";
 import { getDb } from "../../../db";
 import { books } from "../../../db/schema";
 import type { BookPage } from "../../../lib/books";
-import { maxSummarySections } from "../../../lib/upload-summary";
+import { maxSectionPoints, maxSummarySections } from "../../../lib/upload-summary";
 
 const error = (message: string, status: number) => Response.json({ error: message }, { status });
 
@@ -22,7 +22,7 @@ export async function POST(request: Request) {
   for (const section of sections) {
     if (!section || typeof section !== "object" || !("title" in section) || !("paragraphs" in section) ||
         typeof section.title !== "string" || !/^Source pages? \d+(?:–\d+)?$/.test(section.title) ||
-        !Array.isArray(section.paragraphs) || !section.paragraphs.length || section.paragraphs.length > 5 ||
+        !Array.isArray(section.paragraphs) || !section.paragraphs.length || section.paragraphs.length > maxSectionPoints ||
         section.paragraphs.some(paragraph => typeof paragraph !== "string" || !paragraph.trim() || paragraph.length > 900)) {
       return error("One of the summary sections is invalid.", 400);
     }

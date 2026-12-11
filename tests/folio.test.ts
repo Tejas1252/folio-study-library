@@ -77,3 +77,22 @@ test("PDF summaries omit broken glyphs and retain readable Marathi", async () =>
   assert.deepEqual(section.paragraphs, [text]);
   assert.deepEqual(summarize({ ...section, paragraphs: [broken, text] }), [text]);
 });
+
+test("Marathi notes exclude English quotes and can include more than five distinct ideas", async () => {
+  const { displaySourceRange } = await import("../lib/upload-summary");
+  const content = [
+    "दररोज वाचन केल्याने शब्दसंग्रह वाढतो।",
+    "नवीन कौशल्य शिकताना लहान उद्दिष्टे ठेवा।",
+    "पुरेशी झोप घेतल्याने शरीराला विश्रांती मिळते।",
+    "मित्रांशी बोलल्याने अडचणी समजून घेता येतात।",
+    "पाणी पिण्याची सवय आरोग्यासाठी उपयुक्त आहे।",
+    "नियमित व्यायामामुळे शरीर मजबूत आणि लवचिक राहते।",
+    "कामाच्या मध्ये थोडा वेळ विश्रांती घ्या।",
+    "बागेत फिरल्याने मनाला शांत वाटू शकते।",
+    "An English quotation is included in the original Marathi book.",
+  ];
+  const [section] = summarizeUploadedPages([content.join(" ")], "single");
+  assert.equal(section.paragraphs.length, 8);
+  assert.ok(section.paragraphs.every(line => !/[A-Za-z]/.test(line)));
+  assert.equal(displaySourceRange(section), "मूळ पान १");
+});
