@@ -6,7 +6,7 @@ export async function GET(request: Request) {
   const titles = new URL("https://en.wikipedia.org/w/api.php");
   titles.search = new URLSearchParams({
     action: "opensearch", search: correctTopic(query), namespace: "0",
-    profile: "fuzzy-subphrases", redirects: "resolve", limit: "8", format: "json",
+    profile: "fuzzy", redirects: "resolve", limit: "8", format: "json",
   }).toString();
   try {
     const response = await fetch(titles, {
