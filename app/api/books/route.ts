@@ -2,7 +2,7 @@ import { and, desc, eq, notLike, sql } from "drizzle-orm";
 import { getUser } from "../../auth";
 import { getDb } from "../../../db";
 import { books } from "../../../db/schema";
-import { correctTopic, research, topicKey } from "../../../lib/books";
+import { correctTopic, ResearchError, research, topicKey } from "../../../lib/books";
 import { makePdf } from "../../../lib/pdf";
 import { needsUnicodeSummary, renderSummaryPrint } from "../../../lib/summary-print";
 import { downloadPhoto, sectionPhotos } from "../../../lib/photos";
@@ -77,7 +77,9 @@ export async function POST(request: Request) {
   try {
     pages = await research(topic, count * volumes, existing.flatMap(book => book.pages));
   } catch (failure) {
-    return error(failure instanceof Error ? failure.message : "Research unavailable.", 422);
+    if (failure instanceof ResearchError) return error(failure.message, failure.status);
+    console.warn("Folio research failed", failure);
+    return error("Research could not finish. Please try the same topic again.", 503);
   }
   const created = Date.now();
   const editions = Array.from({ length: volumes }, (_, index) => {

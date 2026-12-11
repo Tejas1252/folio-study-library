@@ -11,18 +11,18 @@ import TopicInput from "./topic-input";
 import type { SectionPhoto } from "../lib/photos";
 
 type View = "library" | "summaries";
-const psychologyTopics = [
-  "False memories", "Inattentional blindness", "Change blindness",
-  "The spotlight effect", "The bystander effect", "Emotional contagion",
-  "The illusion of explanatory depth", "The misinformation effect", "Source amnesia",
-  "Prospective memory", "Retrieval-induced forgetting", "The spacing effect",
-  "Cognitive dissonance", "The framing effect", "Choice overload",
-  "The mere exposure effect", "Pluralistic ignorance", "The false consensus effect",
-  "Affective forecasting", "The peak–end rule", "Hedonic adaptation",
-  "Learned helplessness", "Self-efficacy", "Psychological reactance",
+const discoveryTopics = [
+  "False memories", "Octopus intelligence", "The Antikythera mechanism",
+  "Bioluminescence", "Ancient Roman concrete", "The origin of writing",
+  "Hydrothermal vents", "How solar cells work", "The history of timekeeping",
+  "Optical illusions", "The life cycle of stars", "How languages change",
+  "The bystander effect", "The Silk Road", "Plate tectonics",
+  "Jazz improvisation", "Food fermentation", "The economics of inflation",
+  "Solar eclipses", "How electric motors work", "The history of photography",
+  "Watercolor painting", "Public transport design", "Coral reefs",
 ];
 const autocompleteTopics = [
-  "Human psychology", ...psychologyTopics, "Attention", "Working memory", "Cognitive psychology",
+  "Human psychology", ...discoveryTopics, "Attention", "Working memory", "Cognitive psychology",
   "Social psychology", "Developmental psychology", "Confirmation bias", "Decision-making",
   "Habit formation", "Procrastination", "Conformity", "Motivation", "Human emotions",
 ];
@@ -36,7 +36,7 @@ function randomSuggestions() {
     // Suggestions still work when browser storage is unavailable.
   }
   const excluded = Array.isArray(previous) ? previous.slice(0, 3) : [];
-  const pool = psychologyTopics.filter(topic => !excluded.includes(topic));
+  const pool = discoveryTopics.filter(topic => !excluded.includes(topic));
   const topics = Array.from({ length: 3 }, () =>
     pool.splice(Math.floor(Math.random() * pool.length), 1)[0],
   );
@@ -187,10 +187,16 @@ export default function Workspace({ name }: { name: string | null }) {
     setError("");
     setNotice("");
     try {
-      const response = await fetch("/api/books", {
+      const create = () => fetch("/api/books", {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ topic, count, volumes }),
       });
-      if (!response.ok) throw new Error((await response.json<{ error: string }>()).error);
+      let response = await create();
+      // A conflict means the previous request saved nothing, so it is safe to retry once.
+      if (response.status === 409) response = await create();
+      if (!response.ok) {
+        const result = await response.json<{ error?: string }>().catch(() => null);
+        throw new Error(result?.error ?? "The server could not finish. Your topic is still filled in. Please try again.");
+      }
       const created = await response.json<Book[]>();
       setBooks(current => [...created, ...current]);
       setTopic("");
@@ -198,7 +204,7 @@ export default function Workspace({ name }: { name: string | null }) {
       if (created.length === 1) open(created[0], "reader");
       else setNotice(`${created.length} books added to your library.`);
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : "Book creation failed.");
+      setError(failure instanceof TypeError ? "Could not reach Folio. Check your connection and try again." : failure instanceof Error ? failure.message : "Book creation failed. Try again.");
     } finally { setBusy(false); }
   }
 
@@ -266,7 +272,7 @@ export default function Workspace({ name }: { name: string | null }) {
           }} /></label>
           {name ? <button type="submit" className="primary" disabled={busy || loading}><Sparkles size={17}/>{busy && !selected ? "Researching…" : volumes === 1 ? "Create book" : "Create books"}</button> : <button type="button" className="primary" onClick={() => openAuth("login")}><Sparkles size={17}/> Sign in to create</button>}
         </form>
-        <div className="examples"><span>Explore human psychology</span>{suggestions.map(idea => <button key={idea} onClick={() => { setTopic(idea); document.getElementById("book-topic")?.focus(); }}>{idea}</button>)}<button className="more-ideas" onClick={() => setSuggestions(randomSuggestions())}>More ideas</button></div>
+        <div className="examples"><span>Explore a topic</span>{suggestions.map(idea => <button key={idea} onClick={() => { setTopic(idea); document.getElementById("book-topic")?.focus(); }}>{idea}</button>)}<button className="more-ideas" onClick={() => setSuggestions(randomSuggestions())}>More ideas</button></div>
       </section>}
       <section className="collection" aria-labelledby="collection-title">
         <div className="section-heading">

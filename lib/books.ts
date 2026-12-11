@@ -56,6 +56,16 @@ export function quickFacts(page: BookPage) {
   return selectFacts(page.paragraphs.flatMap(splitSentences));
 }
 
+export class ResearchError extends Error {
+  constructor(message: string, readonly status: 422 | 503) {
+    super(message);
+  }
+}
+
+class SourceResponseError extends Error {
+  constructor(readonly retryable: boolean) { super("Research source returned an error"); }
+}
+
 async function search(host: string, topic: string, limit: number, offset = 0) {
   const url = new URL(`https://${host}/w/api.php`);
   url.search = new URLSearchParams({
@@ -63,12 +73,28 @@ async function search(host: string, topic: string, limit: number, offset = 0) {
     gsrnamespace: "0", prop: "extracts|info|pageprops", exintro: "1", explaintext: "1",
     inprop: "url", ppprop: "disambiguation", format: "json", formatversion: "2",
   }).toString();
-  const response = await fetch(url, { headers: { "User-Agent": "FolioResearchLibrary/1.0 (educational reading app)" }, signal: AbortSignal.timeout(12000) });
-  if (!response.ok) throw new Error(`Research source returned HTTP ${response.status}`);
-  const result = await response.json() as { query?: { pages?: WikiPage[] }; error?: { code: string } };
-  if (result.error) throw new Error(`Research API returned ${result.error.code}`);
-  return (result.query?.pages ?? []).filter(page => page.extract && !page.pageprops).sort((a,b) => a.index - b.index);
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const response = await fetch(url, {
+        headers: { "User-Agent": "FolioResearchLibrary/1.0 (educational reading app)" },
+        signal: AbortSignal.timeout(5500),
+      });
+      if (!response.ok) {
+        const retryAfter = response.headers.get("Retry-After");
+        throw new SourceResponseError(response.status >= 500 || (response.status === 429 && (!retryAfter || retryAfter === "0")));
+      }
+      const result = await response.json() as { query?: { pages?: WikiPage[] }; error?: { code: string } };
+      if (result.error) throw new SourceResponseError(result.error.code === "maxlag" || result.error.code === "ratelimited");
+      return (result.query?.pages ?? []).filter(page =>
+        page.extract && page.fullurl && page.pageprops?.disambiguation === undefined,
+      ).sort((a, b) => a.index - b.index);
+    } catch (failure) {
+      if (attempt || (failure instanceof SourceResponseError && !failure.retryable)) throw failure;
+      await new Promise(resolve => setTimeout(resolve, 250));
+    }
+  }
 }
+
 
 export async function research(topic: string, count: number, existing: BookPage[]) {
   const results = await Promise.allSettled([
@@ -77,7 +103,7 @@ export async function research(topic: string, count: number, existing: BookPage[
   ]);
   if (results.every(result => result.status === "rejected")) {
     console.warn("Folio could not reach its research sources", results.filter(result => result.status === "rejected").map(result => result.reason));
-    throw new Error("Research sources are temporarily unavailable. Try again in a moment.");
+    throw new ResearchError("The research sources are temporarily unavailable. Your topic is still filled in. Try again in a moment.", 503);
   }
   const used = new Set(existing.flatMap(page => page.paragraphs.flatMap(splitSentences)).map(key));
   const sourceLists = results.map(result => result.status === "fulfilled" ? result.value : []);
@@ -103,17 +129,21 @@ export async function research(topic: string, count: number, existing: BookPage[
     }
   }
   collect(sourceLists);
-  if (pages.length < count) {
+  for (let offset = 1; offset <= 2 && pages.length < count; offset++) {
     const additional = await Promise.allSettled([
-      search("en.wikipedia.org", topic, 20, 20),
-      search("en.wikibooks.org", topic, 12, 12),
+      search("en.wikipedia.org", topic, 20, 20 * offset),
+      search("en.wikibooks.org", topic, 12, 12 * offset),
     ]);
-    collect(additional.map(result => result.status === "fulfilled" ? result.value : []));
+    const lists = additional.map(result => result.status === "fulfilled" ? result.value : []);
+    collect(lists);
+    if (lists.every(list => !list.length)) break;
   }
-  if (!sourceLists.some(list => list.length) && !pages.length) {
-    throw new Error(`No usable articles found for “${topic}”. Check the spelling or choose a broader topic.`);
+  if (!pages.length) {
+    throw new ResearchError(`No fresh, usable sections found for “${topic}”. Try a related topic from the suggestions.`, 422);
   }
-  if (pages.length < count) throw new Error(`Found ${pages.length} distinct sections with enough unused text. Try a broader topic or request fewer pages.`);
+  if (pages.length < count) {
+    throw new ResearchError(`Folio found ${pages.length} fresh sections for “${topic}”. Request ${pages.length} total pages or fewer, or try a broader topic.`, 422);
+  }
   return pages;
 }
 

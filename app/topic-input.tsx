@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type KeyboardEvent } from "react";
+import { useEffect, useState, type KeyboardEvent } from "react";
 import { correctTopic, topicKey } from "../lib/books";
 
 const aliases: Record<string, string> = {
@@ -58,7 +58,27 @@ export default function TopicInput({ value, onChange, topics, defaults }: {
 }) {
   const [open, setOpen] = useState(false);
   const [highlight, setHighlight] = useState(-1);
-  const options = suggest(value, topics, defaults);
+  const query = value.trim();
+  const [remote, setRemote] = useState<{ query: string; topics: string[] }>();
+  useEffect(() => {
+    if (!open || query.length < 3) return;
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      try {
+        const response = await fetch(`/api/topics?q=${encodeURIComponent(query)}`, { signal: controller.signal });
+        if (response.ok) {
+          const titles = await response.json<string[]>();
+          if (!controller.signal.aborted) setRemote({ query, topics: titles });
+        }
+      } catch {
+        // The local suggestions remain available when the source is offline.
+      }
+    }, 250);
+    return () => { clearTimeout(timer); controller.abort(); };
+  }, [open, query]);
+  const local = suggest(value, topics, defaults);
+  const matches = remote?.query === query ? remote.topics : [];
+  const options = local.concat(matches.filter(name => !local.some(topic => topicKey(topic) === topicKey(name)))).slice(0, 6);
   const expanded = open && options.length > 0;
 
   function select(topic: string) {
@@ -89,7 +109,7 @@ export default function TopicInput({ value, onChange, topics, defaults }: {
 
   return <div className="topic-field">
     <label htmlFor="book-topic">What do you want to learn?</label>
-    <input id="book-topic" value={value} placeholder="Try memory, attention, or habits" required minLength={3} maxLength={100}
+    <input id="book-topic" value={value} placeholder="Try astronomy, cooking, or history" required minLength={3} maxLength={100}
       role="combobox" aria-autocomplete="list" aria-expanded={expanded}
       aria-controls={expanded ? "book-topic-options" : undefined}
       aria-activedescendant={expanded && options[highlight] ? `book-topic-option-${highlight}` : undefined}

@@ -51,3 +51,20 @@ test("uploaded Marathi summaries keep complete Devanagari sentences", async () =
   assert.ok(needsUnicodeSummary(book));
   assert.match(renderSummaryPrint(book), /नियमित सराव केल्याने/);
 });
+
+test("research retries a temporary source failure and keeps the requested page count", async (context) => {
+  const { research } = await import("../lib/books");
+  let attempts = 0;
+  context.mock.method(globalThis, "fetch", async (address: URL) => {
+    if (address.hostname.includes("wikibooks")) return Response.json({ query: { pages: [] } });
+    if (++attempts === 1) return new Response(null, { status: 503 });
+    return Response.json({ query: { pages: [{
+      title: "Astronomy", index: 1, fullurl: "https://en.wikipedia.org/wiki/Astronomy",
+      extract: "Astronomy studies objects and events that occur outside Earth's atmosphere. Astronomers compare observations from different telescopes to learn more about distant stars.",
+    }] } });
+  });
+  const sections = await research("Astronomy", 1, []);
+  assert.equal(attempts, 2);
+  assert.equal(sections.length, 1);
+  assert.equal(sections[0].title, "Astronomy");
+});
