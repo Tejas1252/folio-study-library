@@ -5,6 +5,7 @@ import { ArrowDownToLine, BookOpen, Bookmark, Check, ChevronLeft, ChevronRight, 
 import { quickFacts, summarize, type Book } from "../lib/books";
 
 import { sectionExample } from "../lib/examples";
+import { needsUnicodeSummary } from "../lib/summary-print";
 import SummaryUpload from "./summary-upload";
 import TopicInput from "./topic-input";
 import type { SectionPhoto } from "../lib/photos";
@@ -380,7 +381,7 @@ export default function Workspace({ name }: { name: string | null }) {
           </div>
         </> : <div className="summary">
           {active.pages[0]?.uploadFormat === "single" && <div className="summary-export">
-            <a className="primary" href={pdf(active)} download><ArrowDownToLine size={16}/> Download summary PDF</a>
+            <a className="primary" href={pdf(active)} download={!needsUnicodeSummary(active)} target={needsUnicodeSummary(active) ? "_blank" : undefined} rel="noopener"><ArrowDownToLine size={16}/> {needsUnicodeSummary(active) ? "Print / Save summary PDF" : "Download summary PDF"}</a>
           </div>}
           {uploadNotice?.id === active.id && <p role="status">{uploadNotice.text}</p>}
           <div className="summary-progress"><span>{active.completed.length} of {active.pages.length} complete</span><progress value={active.completed.length} max={active.pages.length}/></div>
@@ -388,7 +389,7 @@ export default function Workspace({ name }: { name: string | null }) {
             <div><h3>{section.summaryHeading || section.title}</h3>{section.summaryHeading && <span className="summary-source-range">{section.title}</span>}<ul>{summarize(section).map((line, number) => <li key={number}>{line}</li>)}</ul></div>
             <div className="summary-section-actions">
               <label><input type="checkbox" checked={active.completed.includes(index)} disabled={busy} onChange={event => update(active, { index, done: event.target.checked })}/> Mark complete</label>
-              {section.uploadFormat === "chunks" && <a className="quiet" href={pdf(active, index)} download><ArrowDownToLine size={16}/> Section PDF</a>}
+              {section.uploadFormat === "chunks" && <a className="quiet" href={pdf(active, index)} download={!needsUnicodeSummary({ topic: active.topic, pages: [section] })} target={needsUnicodeSummary({ topic: active.topic, pages: [section] }) ? "_blank" : undefined} rel="noopener"><ArrowDownToLine size={16}/> Section PDF</a>}
             </div>
           </div>)}
         </div>}

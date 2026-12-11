@@ -4,6 +4,7 @@ import { getDb } from "../../../db";
 import { books } from "../../../db/schema";
 import { correctTopic, research, topicKey } from "../../../lib/books";
 import { makePdf } from "../../../lib/pdf";
+import { needsUnicodeSummary, renderSummaryPrint } from "../../../lib/summary-print";
 import { downloadPhoto, sectionPhotos } from "../../../lib/photos";
 
 export const dynamic = "force-dynamic";
@@ -35,6 +36,12 @@ export async function GET(request: Request) {
   const section = chunk === null ? undefined : book.pages[Number(chunk)];
   if (chunk !== null && (chunk === "" || uploaded !== "chunks" || !section)) return error("Section not found.", 404);
   const pdfBook = section ? { ...book, pages: [section] } : book;
+  if (uploaded && needsUnicodeSummary(pdfBook)) {
+    return new Response(renderSummaryPrint(pdfBook), { headers: {
+      "Content-Type": "text/html; charset=utf-8", "Cache-Control": "private, no-store",
+      "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'",
+    } });
+  }
   const photos = uploaded ? new Map() : await sectionPhotos(book.pages);
   const images = await Promise.all(pdfBook.pages.map(page => {
     const photo = photos.get(page.url);

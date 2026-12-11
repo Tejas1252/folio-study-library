@@ -27,7 +27,7 @@ function cleanPages(pages: string[]) {
   const edgeCounts = new Map<string, number>();
   for (const page of lines) {
     for (const line of new Set([page[0], page[1], page.at(-2), page.at(-1)])) {
-      if (line && line.length < 110 && !/[.!?]$/.test(line)) edgeCounts.set(line, (edgeCounts.get(line) ?? 0) + 1);
+      if (line && line.length < 110 && !/[.!?।॥]$/.test(line)) edgeCounts.set(line, (edgeCounts.get(line) ?? 0) + 1);
     }
   }
   return lines.map((page, index) => {
@@ -38,16 +38,16 @@ function cleanPages(pages: string[]) {
     if (copyrightPage || headings || contentsRows >= 3) return [];
     return page.filter(line => !legal.test(line) && !/^\s*(?:\d+|[ivxlcdm]{1,8})\s*$/i.test(line) &&
       (edgeCounts.get(line) ?? 0) < 3 && !/^\s*chapter\s+\d+(?:\s*[:.—–-].*)?$/i.test(line) &&
-      !(line.length < 90 && /[A-Z]{3}/.test(line) && line === line.toUpperCase() && !/[.!?]$/.test(line)));
+      !(line.length < 90 && /[A-Z]{3}/.test(line) && line === line.toUpperCase() && !/[.!?।॥]$/.test(line)));
   });
 }
 
 function standaloneSentences(lines: string[]) {
   const prose = lines.join("\n").replace(/([a-z])-\n(?=[a-z])/g, "$1").replace(/\s+/g, " ");
-  return splitSentences(prose).filter(sentence => {
-    const words = sentence.match(/[\p{L}\p{N}]+/gu) ?? [];
+  return prose.split(/(?<=[।॥])\s*/u).flatMap(splitSentences).filter(sentence => {
+    const words = sentence.match(/[\p{L}\p{M}\p{N}]+/gu) ?? [];
     return words.length >= 7 && words.length <= 56 &&
-      /^[“"'(]*[\p{Lu}\p{N}]/u.test(sentence) && /[.!?][”"'’)]*$/u.test(sentence) &&
+      /^[“"'(]*[\p{L}\p{N}]/u.test(sentence) && /[.!?।॥][”"'’)]*$/u.test(sentence) &&
       !/\b(?:no|fig|chap|vol|pp|ed)\.$/i.test(sentence) &&
       !/\b(?:and|or|the|were|was)[.?!][”"')]*$/i.test(sentence) &&
       !/^(?:and|or|but|also|it|he|she|they|this|these|those|such|however|we|I)\b|\b(?:figure|table|page)\s+\d/i.test(sentence) &&
@@ -56,7 +56,7 @@ function standaloneSentences(lines: string[]) {
 }
 
 const stop = new Set("about after again against almost among and another because before being between both could does during each first from have into more most only other over same should some than that their them then there these they this those through under used very what when where which while will with would your".split(" "));
-const terms = (sentence: string) => new Set((sentence.toLowerCase().match(/[a-z]{4,}/g) ?? []).filter(word => !stop.has(word)));
+const terms = (sentence: string) => new Set((sentence.toLowerCase().match(/[\p{L}\p{M}]{4,}/gu) ?? []).filter(word => !stop.has(word)));
 
 function keyPoints(lines: string[][]) {
   const seen = new Set<string>();
@@ -95,7 +95,10 @@ function keyPoints(lines: string[][]) {
     selected.push(next);
     for (const word of next.words) used.add(word);
   }
+  const english = /\b(?:the|and|with|from|that|are|they|their|when|which|of|to|it)\b/i.test(candidates.join(" ")) &&
+    !/[^\p{Script=Latin}\p{Script=Common}\p{Script=Inherited}]/u.test(candidates.join(" "));
   return selected.sort((a, b) => a.index - b.index).map(({ sentence }) => {
+    if (!english) return sentence;
     for (const [phrase, simpler] of plainPhrases) {
       sentence = sentence.replace(phrase, match => /^[A-Z]/.test(match) ? simpler[0].toUpperCase() + simpler.slice(1) : simpler);
     }

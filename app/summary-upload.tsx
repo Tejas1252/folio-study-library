@@ -65,7 +65,7 @@ export default function SummaryUpload({ onSaved, disabled }: { onSaved: (book: B
 
   return <form className="summary-upload" onSubmit={submit}>
     <h3>Summarize a PDF</h3>
-    <p>Choose an English PDF with selectable text, up to {maxPdfPages} pages and 25 MB. Folio reads the file in your browser and saves the summary. The local AI mode processes text on this computer.</p>
+    <p>Choose a PDF with selectable text, up to {maxPdfPages} pages and 25 MB. Folio keeps the source language and saves the summary. The local AI mode processes text on this computer.</p>
     <fieldset disabled={busy || disabled || localModel === undefined}>
       <label className="summary-file">PDF file<input type="file" name="pdf" accept="application/pdf,.pdf" required /></label>
       <fieldset className="summary-format">

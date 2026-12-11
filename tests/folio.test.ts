@@ -40,3 +40,14 @@ test("quick read stays concise and PDF exports preserve section counts", () => {
   assert.match(document, /\/Count 2\b/);
   assert.match(document, /\/MediaBox \[0 0 612 1008\]/);
 });
+
+test("uploaded Marathi summaries keep complete Devanagari sentences", async () => {
+  const text = "नियमित सराव केल्याने नवीन माहिती अधिक काळ लक्षात राहते। शिकलेली माहिती आठवण्याचा प्रयत्न केल्याने स्मरणशक्ती अधिक मजबूत होते।";
+  const sections = summarizeUploadedPages([text], "single");
+  assert.equal(sections.length, 1);
+  assert.deepEqual(sections[0].paragraphs, text.split(/(?<=।)\s+/u));
+  const { needsUnicodeSummary, renderSummaryPrint } = await import("../lib/summary-print");
+  const book = { topic: "स्मरणशक्ती", pages: sections };
+  assert.ok(needsUnicodeSummary(book));
+  assert.match(renderSummaryPrint(book), /नियमित सराव केल्याने/);
+});
