@@ -68,3 +68,12 @@ test("research retries a temporary source failure and keeps the requested page c
   assert.equal(sections.length, 1);
   assert.equal(sections[0].title, "Astronomy");
 });
+
+test("PDF summaries omit broken glyphs and retain readable Marathi", async () => {
+  const { summarize } = await import("../lib/books");
+  const text = "नियमित सराव केल्याने नवीन माहिती अधिक काळ लक्षात राहते।";
+  const broken = "शिकलेली माहिती आठवण्याचा प्रयत्न \uFFFD\uE000 केल्याने स्मरणशक्ती वाढते।";
+  const [section] = summarizeUploadedPages([text + " " + broken], "single");
+  assert.deepEqual(section.paragraphs, [text]);
+  assert.deepEqual(summarize({ ...section, paragraphs: [broken, text] }), [text]);
+});

@@ -164,6 +164,9 @@ export function simplifySentence(sentence: string) {
   });
 }
 
+export const hasBrokenPdfText = (text: string) =>
+  /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\uFFFD\p{Co}]|[\u25A0-\u25AF\u2580-\u259F]{2,}/u.test(text);
+
 export function summarize(page: BookPage) {
-  return page.uploadFormat ? page.paragraphs : quickFacts(page).map(simplifySentence);
+  return page.uploadFormat ? page.paragraphs.filter(text => !hasBrokenPdfText(text)) : quickFacts(page).map(simplifySentence);
 }

@@ -1,5 +1,6 @@
 /// <reference types="vite/client" />
 
+import { hasBrokenPdfText } from "./books";
 import { getDocument, GlobalWorkerOptions } from "pdfjs-dist";
 import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import { maxPdfBytes, maxPdfPages, sourceSections, summarizeUploadedPages, type SummaryFormat } from "./upload-summary";
@@ -33,8 +34,10 @@ export async function readUploadedPdf(
     }
     if (!pages.some(Boolean)) throw new Error("No selectable text was found. Use a text-based PDF or run OCR on the scan first.");
     const sections = model ? await rewritePages(pages, format, model, writing) : summarizeUploadedPages(pages, format);
+    const damaged = pages.filter(hasBrokenPdfText).length;
+    if (!sections.length && damaged) throw new Error("The PDF contains unreadable characters. Try another copy or an OCR version with selectable Marathi text.");
     if (!sections.length) throw new Error("Folio could not find enough complete sentences to summarize. Try a text-based edition with a simpler layout.");
-    return { sections, skipped: pages.filter(page => !page).length };
+    return { sections, damaged, skipped: pages.filter(page => !page).length };
   } catch (failure) {
     if (shutdown) throw new Error("Unlock the password-protected PDF before uploading it.");
     throw failure;

@@ -1,4 +1,4 @@
-import type { Book } from "./books";
+import { summarize, type Book } from "./books";
 
 const escapeHtml = (text: string) => text.replace(/[&<>"']/g, character =>
   ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[character] ?? character);
@@ -13,7 +13,7 @@ export function renderSummaryPrint(book: Pick<Book, "topic" | "pages">) {
   const sections = book.pages.map(page => `<section dir="auto">
     <p class="range">${escapeHtml(page.title)}</p>
     ${page.summaryHeading ? `<h2>${escapeHtml(page.summaryHeading)}</h2>` : ""}
-    <ul>${page.paragraphs.map(text => `<li>${escapeHtml(text)}</li>`).join("")}</ul>
+    <ul>${summarize(page).map(text => `<li>${escapeHtml(text)}</li>`).join("")}</ul>
   </section>`).join("");
   return `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${title}</title>
   <style>

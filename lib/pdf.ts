@@ -1,5 +1,5 @@
 import { Buffer } from "node:buffer";
-import type { Book } from "./books";
+import { summarize, type Book } from "./books";
 import { sectionExample } from "./examples";
 import type { downloadPhoto } from "./photos";
 
@@ -52,7 +52,7 @@ export function makePdf(book: Book, images: Awaited<ReturnType<typeof downloadPh
     wrap(page.summaryHeading || page.title, 34).forEach(title => { stream += line(title, y, 23); y -= 25; });
     if (page.summaryHeading) { stream += line(page.title, y, 9, "F2", "0.36 0.24 0.62"); y -= 14; }
     y -= 14;
-    const paragraphs = page.paragraphs.map(paragraph => wrap(paragraph, 73));
+    const paragraphs = (uploaded ? summarize(page) : page.paragraphs).map(paragraph => wrap(paragraph, 73));
     const lineCount = paragraphs.reduce((total, rows) => total + rows.length, 0);
     const example = sectionExample(page.title);
     const exampleLines = uploaded ? [] : wrap(example.text, 73);

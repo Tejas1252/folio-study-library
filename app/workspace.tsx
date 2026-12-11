@@ -279,9 +279,13 @@ export default function Workspace({ name }: { name: string | null }) {
           <div><h2 id="collection-title">{view === "library" ? "Your library" : "Your summaries"}</h2><p>{view === "library" ? "Pick up where you left off or start a new book." : "Review each section and check off what you’ve covered."}</p></div>
           <span className="count">{saved.length} {view === "library" ? saved.length === 1 ? "book" : "books" : saved.length === 1 ? "summary" : "summaries"}</span>
         </div>
-        {view === "summaries" && (name ? <SummaryUpload disabled={loading} onSaved={(book, skipped) => {
+        {view === "summaries" && (name ? <SummaryUpload disabled={loading} onSaved={(book, skipped, damaged) => {
           setBooks(current => [book, ...current]);
-          setUploadNotice(skipped ? { id: book.id, text: `Skipped ${skipped} ${skipped === 1 ? "page" : "pages"} with no selectable text.` } : undefined);
+          const notice = [
+            skipped ? `Skipped ${skipped} ${skipped === 1 ? "page" : "pages"} with no selectable text.` : "",
+            damaged ? `Some text on ${damaged} ${damaged === 1 ? "page could" : "pages could"} not be decoded. The summary uses readable text.` : "",
+          ].filter(Boolean).join(" ");
+          setUploadNotice(notice ? { id: book.id, text: notice } : undefined);
           open(book, "summary");
         }} /> : <button className="quiet" onClick={() => openAuth("login")}>Sign in to summarize a PDF</button>)}
         {error && <p className="error" role="alert">{error}</p>}
@@ -392,7 +396,9 @@ export default function Workspace({ name }: { name: string | null }) {
           {uploadNotice?.id === active.id && <p role="status">{uploadNotice.text}</p>}
           <div className="summary-progress"><span>{active.completed.length} of {active.pages.length} complete</span><progress value={active.completed.length} max={active.pages.length}/></div>
           {active.pages.map((section, index) => <div className="summary-row" key={section.url || section.title}>
-            <div><h3>{section.summaryHeading || section.title}</h3>{section.summaryHeading && <span className="summary-source-range">{section.title}</span>}<ul>{summarize(section).map((line, number) => <li key={number}>{line}</li>)}</ul></div>
+            <div><h3>{section.summaryHeading || section.title}</h3>{section.summaryHeading && <span className="summary-source-range">{section.title}</span>}{summarize(section).length > 0
+              ? <ul dir="auto">{summarize(section).map((line, number) => <li key={number}>{line}</li>)}</ul>
+              : <p>This section has unreadable text. Try uploading a clearer or OCR-processed PDF.</p>}</div>
             <div className="summary-section-actions">
               <label><input type="checkbox" checked={active.completed.includes(index)} disabled={busy} onChange={event => update(active, { index, done: event.target.checked })}/> Mark complete</label>
               {section.uploadFormat === "chunks" && <a className="quiet" href={pdf(active, index)} download={!needsUnicodeSummary({ topic: active.topic, pages: [section] })} target={needsUnicodeSummary({ topic: active.topic, pages: [section] }) ? "_blank" : undefined} rel="noopener"><ArrowDownToLine size={16}/> Section PDF</a>}

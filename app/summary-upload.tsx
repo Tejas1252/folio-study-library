@@ -5,7 +5,7 @@ import { FileUp } from "lucide-react";
 import type { Book } from "../lib/books";
 import { maxPdfBytes, maxPdfPages, uploadTitle, type SummaryFormat } from "../lib/upload-summary";
 
-export default function SummaryUpload({ onSaved, disabled }: { onSaved: (book: Book, skipped: number) => void; disabled: boolean }) {
+export default function SummaryUpload({ onSaved, disabled }: { onSaved: (book: Book, skipped: number, damaged: number) => void; disabled: boolean }) {
   const [format, setFormat] = useState<SummaryFormat>("single");
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
@@ -40,7 +40,7 @@ export default function SummaryUpload({ onSaved, disabled }: { onSaved: (book: B
     setBusy(true);
     try {
       const { readUploadedPdf } = await import("../lib/read-upload");
-      const { sections, skipped } = await readUploadedPdf(
+      const { sections, skipped, damaged } = await readUploadedPdf(
         file, format, quality ? localModel : null,
         (done, total) => setStatus(`Reading page ${done} of ${total}…`),
         (done, total) => setStatus(`Writing section ${done} of ${total} with local AI…`),
@@ -54,7 +54,7 @@ export default function SummaryUpload({ onSaved, disabled }: { onSaved: (book: B
       const saved = await response.json<Book>();
       form.reset();
       setFormat("single");
-      onSaved(saved, skipped);
+      onSaved(saved, skipped, damaged);
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : "Could not summarize this PDF.");
     } finally {

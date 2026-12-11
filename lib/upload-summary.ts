@@ -1,4 +1,4 @@
-import { simplifySentence, splitSentences, type BookPage } from "./books";
+import { hasBrokenPdfText, simplifySentence, splitSentences, type BookPage } from "./books";
 
 export type SummaryFormat = "single" | "chunks";
 
@@ -42,9 +42,13 @@ function cleanPages(pages: string[]) {
   });
 }
 
-function standaloneSentences(lines: string[]) {
+function readableSentences(lines: string[]) {
   const prose = lines.join("\n").replace(/([a-z])-\n(?=[a-z])/g, "$1").replace(/\s+/g, " ");
-  return prose.split(/(?<=[।॥])\s*/u).flatMap(splitSentences).filter(sentence => {
+  return prose.split(/(?<=[।॥])\s*/u).flatMap(splitSentences).filter(sentence => !hasBrokenPdfText(sentence));
+}
+
+function standaloneSentences(lines: string[]) {
+  return readableSentences(lines).filter(sentence => {
     const words = sentence.match(/[\p{L}\p{M}\p{N}]+/gu) ?? [];
     return words.length >= 7 && words.length <= 56 &&
       /^[“"'(]*[\p{L}\p{N}]/u.test(sentence) && /[.!?।॥][”"'’)]*$/u.test(sentence) &&
@@ -133,6 +137,6 @@ export function summarizeUploadedPages(pages: string[], format: SummaryFormat): 
 export function sourceSections(pages: string[]) {
   return uploadedSections(pages).map(({ title, included }) => ({
     title,
-    text: included.map(lines => lines.join("\n").replace(/([a-z])-\n(?=[a-z])/g, "$1").replace(/\s+/g, " ").trim()).filter(Boolean).join("\n\n"),
+    text: included.map(lines => readableSentences(lines).join(" ")).filter(Boolean).join("\n\n"),
   })).filter(section => section.text.split(/\s+/).length >= 12);
 }
