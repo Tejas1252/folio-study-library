@@ -66,6 +66,12 @@ class SourceResponseError extends Error {
   constructor(readonly retryable: boolean) { super("Research source returned an error"); }
 }
 
+const researchSources = [
+  { host: "en.wikipedia.org", name: "Wikipedia", limit: 20 },
+  { host: "en.wikibooks.org", name: "Wikibooks", limit: 12 },
+  { host: "en.wikiversity.org", name: "Wikiversity", limit: 12 },
+];
+
 async function search(host: string, topic: string, limit: number, offset = 0) {
   const url = new URL(`https://${host}/w/api.php`);
   url.search = new URLSearchParams({
@@ -97,10 +103,10 @@ async function search(host: string, topic: string, limit: number, offset = 0) {
 
 
 export async function research(topic: string, count: number, existing: BookPage[]) {
-  const results = await Promise.allSettled([
-    search("en.wikipedia.org", topic, 20),
-    search("en.wikibooks.org", topic, 12),
-  ]);
+  const fetchBatch = (offset: number) => Promise.allSettled(researchSources.map(
+    ({ host, limit }) => search(host, topic, limit, limit * offset),
+  ));
+  const results = await fetchBatch(0);
   if (results.every(result => result.status === "rejected")) {
     console.warn("Folio could not reach its research sources", results.filter(result => result.status === "rejected").map(result => result.reason));
     throw new ResearchError("The research sources are temporarily unavailable. Your topic is still filled in. Try again in a moment.", 503);
@@ -124,16 +130,13 @@ export async function research(topic: string, count: number, existing: BookPage[
         const paragraphs = selectFacts([...fresh.values()]);
         for (const sentence of paragraphs) used.add(key(sentence));
         usedUrls.add(item.fullurl);
-        pages.push({ title: item.title, paragraphs, url: item.fullurl, source: new URL(item.fullurl).hostname.includes("wikibooks") ? "Wikibooks" : "Wikipedia" });
+        pages.push({ title: item.title, paragraphs, url: item.fullurl, source: researchSources.find(source => source.host === new URL(item.fullurl).hostname)?.name ?? "Open learning resource" });
       }
     }
   }
   collect(sourceLists);
   for (let offset = 1; offset <= 2 && pages.length < count; offset++) {
-    const additional = await Promise.allSettled([
-      search("en.wikipedia.org", topic, 20, 20 * offset),
-      search("en.wikibooks.org", topic, 12, 12 * offset),
-    ]);
+    const additional = await fetchBatch(offset);
     const lists = additional.map(result => result.status === "fulfilled" ? result.value : []);
     collect(lists);
     if (lists.every(list => !list.length)) break;

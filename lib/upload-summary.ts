@@ -1,3 +1,4 @@
+import { detectSummaryLanguage, isSummaryLanguage } from "./summary-language";
 import { hasBrokenPdfText, simplifySentence, splitSentences, type BookPage } from "./books";
 
 export type SummaryFormat = "single" | "chunks";
@@ -9,11 +10,6 @@ export const maxSectionPoints = 8;
 export const marathiLetterCount = (value: string) => (value.match(/\p{Script=Devanagari}/gu) ?? []).length;
 const letterCount = (value: string) => (value.match(/[\p{L}\p{M}]/gu) ?? []).length;
 export const isMarathiText = (value: string) => marathiLetterCount(value) >= Math.max(5, letterCount(value) * 0.6);
-export function usesMarathi(pages: string[]) {
-  // Recognize Devanagari prose even when the book contains some English quotations.
-  return pages.filter(page => isMarathiText(page)).length >= Math.max(1, pages.filter(Boolean).length * 0.35);
-}
-
 export function displaySourceRange(page: BookPage) {
   if (!page.uploadFormat || !isMarathiText(page.paragraphs.join(" "))) return page.title;
   const numbers = page.title.match(/\d+/g) ?? [];
@@ -65,10 +61,10 @@ function readableSentences(lines: string[]) {
   return prose.split(/(?<=[।॥])\s*/u).flatMap(splitSentences).filter(sentence => !hasBrokenPdfText(sentence));
 }
 
-function standaloneSentences(lines: string[], marathi: boolean) {
+function standaloneSentences(lines: string[], language?: string) {
   return readableSentences(lines).filter(sentence => {
     const words = sentence.match(/[\p{L}\p{M}\p{N}]+/gu) ?? [];
-    return words.length >= (marathi ? 4 : 7) && words.length <= 75 && (!marathi || isMarathiText(sentence)) &&
+    return words.length >= (language === "mar" ? 4 : 7) && words.length <= 75 && isSummaryLanguage(sentence, language) &&
       /^[“"'(]*[\p{L}\p{N}]/u.test(sentence) && /[.!?।॥][”"'’)]*$/u.test(sentence) &&
       !/\b(?:no|fig|chap|vol|pp|ed)\.$/i.test(sentence) &&
       !/\b(?:and|or|the|were|was)[.?!][”"')]*$/i.test(sentence) &&
@@ -80,9 +76,9 @@ function standaloneSentences(lines: string[], marathi: boolean) {
 const stop = new Set("about after again against almost among and another because before being between both could does during each first from have into more most only other over same should some than that their them then there these they this those through under used very what when where which while will with would your".split(" "));
 const terms = (sentence: string) => new Set((sentence.toLowerCase().match(/[\p{L}\p{M}]{4,}/gu) ?? []).filter(word => !stop.has(word)));
 
-function keyPoints(lines: string[][], marathi: boolean) {
+function keyPoints(lines: string[][], language?: string) {
   const seen = new Set<string>();
-  const candidates = lines.flatMap(page => standaloneSentences(page, marathi)).filter(sentence => {
+  const candidates = lines.flatMap(page => standaloneSentences(page, language)).filter(sentence => {
     const key = sentence.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim()
       .replace(/\b(lesson|chapter|section|page|activity) \d+\b/g, "$1");
     if (seen.has(key)) return false;
@@ -120,7 +116,7 @@ function keyPoints(lines: string[][], marathi: boolean) {
   const english = /\b(?:the|and|with|from|that|are|they|their|when|which|of|to|it)\b/i.test(candidates.join(" ")) &&
     !/[^\p{Script=Latin}\p{Script=Common}\p{Script=Inherited}]/u.test(candidates.join(" "));
   return selected.sort((a, b) => a.index - b.index).map(({ sentence }) => {
-    if (marathi || !english) return sentence;
+    if ((language && language !== "eng") || !english) return sentence;
     for (const [phrase, simpler] of plainPhrases) {
       sentence = sentence.replace(phrase, match => /^[A-Z]/.test(match) ? simpler[0].toUpperCase() + simpler.slice(1) : simpler);
     }
@@ -145,16 +141,16 @@ export function uploadedSections(pages: string[]) {
   return sections;
 }
 
-export function summarizeUploadedPages(pages: string[], format: SummaryFormat, marathi = usesMarathi(pages)): BookPage[] {
+export function summarizeUploadedPages(pages: string[], format: SummaryFormat, language = detectSummaryLanguage(pages)): BookPage[] {
   return uploadedSections(pages).flatMap(({ title, included }) => {
-    const paragraphs = keyPoints(included, marathi);
+    const paragraphs = keyPoints(included, language);
     return paragraphs.length ? [{ title, paragraphs, url: "", source: "Uploaded PDF", uploadFormat: format }] : [];
   });
 }
 
-export function sourceSections(pages: string[], marathi = usesMarathi(pages)) {
+export function sourceSections(pages: string[], language = detectSummaryLanguage(pages)) {
   return uploadedSections(pages).map(({ title, included }) => ({
     title,
-    text: included.map(lines => readableSentences(lines).filter(sentence => !marathi || isMarathiText(sentence)).join(" ")).filter(Boolean).join("\n\n"),
+    text: included.map(lines => readableSentences(lines).filter(sentence => isSummaryLanguage(sentence, language)).join(" ")).filter(Boolean).join("\n\n"),
   })).filter(section => section.text.split(/\s+/).length >= 12);
 }

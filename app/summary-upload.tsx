@@ -2,11 +2,12 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import { FileUp } from "lucide-react";
+import { summaryLanguages } from "../lib/summary-language";
 import type { Book } from "../lib/books";
 import { maxPdfBytes, maxPdfPages, uploadTitle, type SummaryFormat } from "../lib/upload-summary";
 
 export default function SummaryUpload({ onSaved, disabled }: { onSaved: (book: Book, skipped: number, damaged: number, recovered: number, ocrUnavailable: boolean) => void; disabled: boolean }) {
-  const [language, setLanguage] = useState<"auto" | "mr">("auto");
+  const [language, setLanguage] = useState("auto");
   const [format, setFormat] = useState<SummaryFormat>("single");
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
@@ -76,9 +77,10 @@ export default function SummaryUpload({ onSaved, disabled }: { onSaved: (book: B
         <label><input type="radio" name="format" value="chunks" checked={format === "chunks"} onChange={() => setFormat("chunks")} /> Separate section PDFs</label>
       </fieldset>
       <label className="summary-quality">Summary language
-        <select value={language} onChange={event => setLanguage(event.target.value === "mr" ? "mr" : "auto")}>
+        <select value={language} onChange={event => setLanguage(event.target.value)}>
           <option value="auto">Use the book’s language</option>
-          <option value="mr">मराठी (Marathi) · recover scanned text</option>
+          <option value="mar">मराठी (Marathi) · recover scanned text</option>
+          {summaryLanguages.filter(code => code !== "mar").map(code => <option key={code} value={code}>{new Intl.DisplayNames(["en"], { type: "language" }).of(code)}</option>)}
         </select>
       </label>
       {localModel && <label className="summary-quality">Summary quality

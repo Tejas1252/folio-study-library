@@ -326,7 +326,7 @@ export default function Workspace({ name }: { name: string | null }) {
           {view === "summaries" && <button className="quiet" onClick={() => setView("library")}>Go to library</button>}
         </div>}
       </section>
-      <footer>Folio <span>Research from Wikipedia and Wikibooks</span></footer>
+      <footer>Folio <span>Research from Wikipedia, Wikibooks, and Wikiversity</span></footer>
     </main>
     <dialog ref={removalDialog} className="remove-dialog" aria-labelledby="removal-title" aria-describedby="removal-description"
       onClose={() => setRemoval(undefined)} onCancel={event => { if (busy) event.preventDefault(); }}>

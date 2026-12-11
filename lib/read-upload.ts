@@ -1,14 +1,15 @@
 /// <reference types="vite/client" />
 
+import { detectSummaryLanguage } from "./summary-language";
 import { hasBrokenPdfText } from "./books";
 import { getDocument, GlobalWorkerOptions } from "pdfjs-dist";
 import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
-import { maxPdfBytes, maxPdfPages, sourceSections, summarizeUploadedPages, usesMarathi, type SummaryFormat } from "./upload-summary";
+import { maxPdfBytes, maxPdfPages, sourceSections, summarizeUploadedPages, type SummaryFormat } from "./upload-summary";
 
 GlobalWorkerOptions.workerSrc = workerUrl;
 
 export async function readUploadedPdf(
-  file: File, format: SummaryFormat, model: string | null, language: "auto" | "mr",
+  file: File, format: SummaryFormat, model: string | null, language: string,
   progress: (done: number, total: number) => void, writing: (done: number, total: number) => void, scanning: (done: number, total: number) => void,
 ) {
   if (file.size > maxPdfBytes) throw new Error("Choose a PDF smaller than 25 MB.");
@@ -32,10 +33,10 @@ export async function readUploadedPdf(
       pages.push(text);
       progress(number, pdf.numPages);
     }
-    const marathi = language === "mr" || usesMarathi(pages);
+    const summaryLanguage = language === "auto" ? detectSummaryLanguage(pages) : language;
     let recovered = 0;
     let ocrUnavailable = false;
-    if (marathi) {
+    if (summaryLanguage === "mar") {
       try {
         const { recoverMarathiPages } = await import("./marathi-ocr");
         recovered = await recoverMarathiPages(pdf, pages, scanning);
@@ -44,7 +45,8 @@ export async function readUploadedPdf(
       }
     }
     if (!pages.some(Boolean)) throw new Error("No readable text was found. If this is a Marathi scan, choose Marathi or try a clearer copy.");
-    const sections = model ? await rewritePages(pages, format, model, writing, marathi) : summarizeUploadedPages(pages, format, marathi);
+    if (!summaryLanguage) throw new Error("Folio could not identify the book’s language. Choose it in Summary language and try again.");
+    const sections = model ? await rewritePages(pages, format, model, writing, summaryLanguage) : summarizeUploadedPages(pages, format, summaryLanguage);
     const damaged = pages.filter(hasBrokenPdfText).length;
     if (!sections.length && damaged) throw new Error("The PDF contains unreadable characters. Try another copy or an OCR version with selectable Marathi text.");
     if (!sections.length) throw new Error("Folio could not find enough complete sentences to summarize. Try a text-based edition with a simpler layout.");
@@ -57,13 +59,13 @@ export async function readUploadedPdf(
   }
 }
 
-async function rewritePages(pages: string[], format: SummaryFormat, model: string, progress: (done: number, total: number) => void, marathi: boolean) {
-  const sources = sourceSections(pages, marathi);
+async function rewritePages(pages: string[], format: SummaryFormat, model: string, progress: (done: number, total: number) => void, language?: string) {
+  const sources = sourceSections(pages, language);
   const sections = [];
   for (const { title, text } of sources) {
     progress(sections.length + 1, sources.length);
     const response = await fetch("/api/summaries/rewrite", {
-      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text, model }),
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text, model, language }),
     });
     if (!response.ok) throw new Error(`${title}: ${(await response.json<{ error: string }>()).error}`);
     const result = await response.json<{ heading: string; paragraphs: string[] }>();

@@ -24,7 +24,8 @@ export async function POST(request: Request) {
   const model = typeof input?.model === "string" ? await installedModel(preferred, input.model) : undefined;
   if (!model) return Response.json({ error: "The selected local model is unavailable. Reopen Summaries to choose a current model." }, { status: 503 });
   try {
-    return Response.json(await rewriteSection(model, text, request.signal));
+    const language = typeof input?.language === "string" && /^[a-z]{3}$/.test(input.language) ? input.language : undefined;
+    return Response.json(await rewriteSection(model, text, request.signal, language));
   } catch (failure) {
     console.warn("Folio local summary failed", failure);
     return Response.json({ error: "The local model could not write a grounded summary for this section. Try again or choose Quick summary." }, { status: 502 });

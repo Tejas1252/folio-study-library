@@ -1,5 +1,6 @@
 import { splitSentences } from "./books";
-import { isMarathiText, maxSectionPoints } from "./upload-summary";
+import { isSummaryLanguage } from "./summary-language";
+import { maxSectionPoints } from "./upload-summary";
 
 const ollama = "http://127.0.0.1:11434";
 
@@ -39,7 +40,7 @@ Return a specific heading of 3 to 9 words and up to 8 distinct takeaways that co
 Rewrite ideas in your own words. Write one or two short, complete sentences for each takeaway. Write the heading and every takeaway in the language of the source excerpt. Never translate it. If the source is Marathi, use natural Marathi in Devanagari. Use everyday words and explain any important technical term in a few words. Describe the reason, result, or concrete example when the source provides it. Preserve caveats, dates, and numbers. Avoid intros, copyright, tables of contents, and advice the source did not give.
 For each takeaway, put the number of the source sentence that supports it in sourceLine. For example, if the takeaway comes from [3], use 3. Do not simply copy the source. Use fewer points if the excerpt does not support eight. Return only the requested structured object.`;
 
-async function summarize(model: string, text: string, signal: AbortSignal) {
+async function summarize(model: string, text: string, signal: AbortSignal, language?: string) {
   const lines = splitSentences(text.replace(/\s+/g, " "));
   const numbered = lines.map((line, index) => `[${index + 1}] ${line}`).join("\n");
   const response = await fetch(ollama + "/api/chat", {
@@ -49,7 +50,7 @@ async function summarize(model: string, text: string, signal: AbortSignal) {
       model, stream: false, think: false, keep_alive: "10m", format: schema,
       options: { temperature: 0.2, num_ctx: 8192, num_predict: 1800 },
       messages: [
-        { role: "system", content: instructions },
+        { role: "system", content: language ? instructions + " Required output language: " + new Intl.DisplayNames(["en"], { type: "language" }).of(language) + "." : instructions },
         { role: "user", content: "Numbered source excerpt:\n" + numbered },
       ],
     }),
@@ -60,21 +61,20 @@ async function summarize(model: string, text: string, signal: AbortSignal) {
     heading?: unknown;
     points?: { takeaway?: unknown; sourceLine?: unknown }[];
   };
-  const marathi = isMarathiText(text);
   const paragraphs = [...new Set((Array.isArray(result.points) ? result.points : []).flatMap(point => {
     if (typeof point?.takeaway !== "string" || typeof point.sourceLine !== "number" ||
         !Number.isInteger(point.sourceLine) || !lines[point.sourceLine - 1]) return [];
     const takeaway = point.takeaway.replace(/\s+/g, " ").trim();
-    if (marathi && !isMarathiText(takeaway)) return [];
+    if (!isSummaryLanguage(takeaway, language)) return [];
     if (takeaway.length < 20 || takeaway.length > 360) return [];
     return [/[.!?।॥]["”')]*$/.test(takeaway) ? takeaway : takeaway + "."];
   }))].slice(0, maxSectionPoints);
   if (!paragraphs.length) throw new Error("Model returned no complete takeaways with source references");
   const heading = typeof result.heading === "string" ? result.heading.replace(/\s+/g, " ").trim().slice(0, 85) : "";
-  return { heading: marathi && !isMarathiText(heading) ? "" : heading, paragraphs };
+  return { heading: language === "mar" && /\p{Script=Latin}/u.test(heading) ? "" : heading, paragraphs };
 }
 
-export async function rewriteSection(model: string, source: string, signal: AbortSignal) {
+export async function rewriteSection(model: string, source: string, signal: AbortSignal, language?: string) {
   // Bound the context without dropping later pages in dense sections.
   const parts: string[] = [];
   for (let start = 0; start < source.length;) {
@@ -84,11 +84,11 @@ export async function rewriteSection(model: string, source: string, signal: Abor
     parts.push(source.slice(start, end).trim());
     start = end;
   }
-  if (parts.length === 1) return summarize(model, parts[0], signal);
+  if (parts.length === 1) return summarize(model, parts[0], signal, language);
   const notes = [];
   for (const part of parts) {
-    const section = await summarize(model, part, signal);
+    const section = await summarize(model, part, signal, language);
     notes.push(section.paragraphs.join("\n"));
   }
-  return summarize(model, notes.join("\n\n"), signal);
+  return summarize(model, notes.join("\n\n"), signal, language);
 }

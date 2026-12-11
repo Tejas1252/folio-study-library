@@ -56,7 +56,7 @@ test("research retries a temporary source failure and keeps the requested page c
   const { research } = await import("../lib/books");
   let attempts = 0;
   context.mock.method(globalThis, "fetch", async (address: URL) => {
-    if (address.hostname.includes("wikibooks")) return Response.json({ query: { pages: [] } });
+    if (address.hostname !== "en.wikipedia.org") return Response.json({ query: { pages: [] } });
     if (++attempts === 1) return new Response(null, { status: 503 });
     return Response.json({ query: { pages: [{
       title: "Astronomy", index: 1, fullurl: "https://en.wikipedia.org/wiki/Astronomy",
@@ -95,4 +95,13 @@ test("Marathi notes exclude English quotes and can include more than five distin
   assert.equal(section.paragraphs.length, 8);
   assert.ok(section.paragraphs.every(line => !/[A-Za-z]/.test(line)));
   assert.equal(displaySourceRange(section), "मूळ पान १");
+});
+
+test("summary language distinguishes Marathi and Hindi and excludes mixed Marathi lines", async () => {
+  const { detectSummaryLanguage, isSummaryLanguage } = await import("../lib/summary-language");
+  const marathi = "नियमित सराव केल्याने नवीन माहिती अधिक काळ लक्षात राहते। शिकलेली माहिती आठवण्याचा प्रयत्न केल्याने स्मरणशक्ती अधिक मजबूत होते।";
+  assert.equal(detectSummaryLanguage([marathi]), "mar");
+  assert.equal(detectSummaryLanguage(["यह एक परीक्षण है जिसमें हम हिंदी भाषा में जानकारी प्राप्त करने का प्रयास करते हैं।"]), "hin");
+  assert.equal(isSummaryLanguage("नियमित सराव केल्याने memory अधिक मजबूत होते।", "mar"), false);
+  assert.equal(isSummaryLanguage(marathi, "mar"), true);
 });
